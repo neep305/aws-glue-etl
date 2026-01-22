@@ -1,0 +1,55 @@
+services:
+  glue-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aws-glue-dev
+    volumes:
+      - .:/workspace
+      - ~/.aws:/root/.aws:ro  # AWS credentials (read-only)
+    working_dir: /workspace
+    environment:
+      - AWS_REGION=ap-northeast-2
+      - DISABLE_SSL=true
+    ports:
+      - "4040:4040"  # Spark UI
+      - "18080:18080"  # Spark History Server
+    command: ["/bin/bash", "-c", "while true; do sleep 3600; done"]  # Keep container running
+    stdin_open: true
+    tty: true
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: aws-glue-backend
+    volumes:
+      - .:/app
+      - ~/.aws:/root/.aws  # AWS credentials (writable for KLAM auth)
+    working_dir: /app
+    env_file:
+      - .env
+    environment:
+      - AWS_REGION=${AWS_REGION:-ap-northeast-2}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - KLAM_BASE_URL=${KLAM_BASE_URL:-https://klam.corp.adobe.com}
+      - BACKEND_PORT=${BACKEND_PORT:-8000}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:8000}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+
+  web:
+    image: node:20-alpine
+    container_name: aws-glue-web
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+    working_dir: /app
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    command: sh -c "npm install && npm run dev"
+    stdin_open: true
+    tty: true

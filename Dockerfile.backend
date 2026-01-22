@@ -1,0 +1,37 @@
+FROM python:3.10-slim
+
+# Install uv for dependency management
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Set working directory
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Configure uv to use system Python
+ENV UV_SYSTEM_PYTHON=1
+
+# Copy dependency files
+COPY pyproject.toml ./
+
+# Copy source code (needed for -e install)
+COPY utils/ ./utils/
+COPY backend/ ./backend/
+COPY cli/ ./cli/
+COPY jobs/ ./jobs/
+
+# Install dependencies using uv (editable mode)
+RUN uv pip install -e .
+
+# Create .aws directory
+RUN mkdir -p /root/.aws
+
+# Expose port
+EXPOSE 8000
+
+# Run the application
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
